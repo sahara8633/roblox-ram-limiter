@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -160,6 +161,113 @@ static class Settings
     }
 }
 
+static class Theme
+{
+    public static readonly Color Back = Color.FromArgb(243, 244, 249);
+    public static readonly Color Line = Color.FromArgb(222, 224, 234);
+    public static readonly Color Text = Color.FromArgb(38, 40, 56);
+    public static readonly Color Muted = Color.FromArgb(104, 108, 128);
+    public static readonly Color Accent = Color.FromArgb(37, 99, 235);
+
+    public static GraphicsPath Round(RectangleF r, float radius)
+    {
+        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        GraphicsPath p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+}
+
+// White rounded panel that groups related controls.
+class Card : Panel
+{
+    public Card() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Color.White; }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Theme.Back);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (GraphicsPath p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10))
+        using (Pen line = new Pen(Theme.Line))
+        {
+            e.Graphics.FillPath(Brushes.White, p);
+            e.Graphics.DrawPath(line, p);
+        }
+    }
+}
+
+class FlatButton : Button
+{
+    readonly bool primary;
+    bool hover, down;
+
+    public FlatButton(bool primary)
+    {
+        this.primary = primary;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent.BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color fill = primary ? Theme.Accent : Color.White;
+        if (hover) fill = primary ? ControlPaint.Light(fill, 0.2f) : Color.FromArgb(243, 247, 255);
+        if (down) fill = primary ? ControlPaint.Dark(fill, 0.02f) : Color.FromArgb(226, 236, 255);
+        using (GraphicsPath p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7))
+        using (Brush b = new SolidBrush(fill))
+        using (Pen line = new Pen(primary ? fill : Theme.Line))
+        {
+            g.FillPath(b, p);
+            g.DrawPath(line, p);
+        }
+        if (Focused && ShowFocusCues)
+            using (GraphicsPath p = Theme.Round(new RectangleF(3.5f, 3.5f, Width - 7.5f, Height - 7.5f), 5))
+            using (Pen ring = new Pen(primary ? Color.White : Theme.Accent))
+                g.DrawPath(ring, p);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, primary ? Color.White : Theme.Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+    }
+}
+
+// Thin bar showing how full the PC's RAM is.
+class UsageBar : Control
+{
+    int percent;
+
+    public UsageBar() { DoubleBuffered = true; ResizeRedraw = true; TabStop = false; }
+
+    public int Percent
+    {
+        get { return percent; }
+        set { if (percent != value) { percent = value; Invalidate(); } }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Theme.Back);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Color c = percent >= 90 ? Color.FromArgb(222, 68, 68) : percent >= 80 ? Color.FromArgb(236, 150, 40) : Theme.Accent;
+        using (GraphicsPath back = Theme.Round(new RectangleF(0, 0, Width - 1, Height - 1), Height / 2f))
+        using (Brush b = new SolidBrush(Theme.Line)) e.Graphics.FillPath(b, back);
+        float w = (Width - 1) * Math.Min(percent, 100) / 100f;
+        if (w < Height) return;
+        using (GraphicsPath front = Theme.Round(new RectangleF(0, 0, w, Height - 1), Height / 2f))
+        using (Brush b = new SolidBrush(c)) e.Graphics.FillPath(b, front);
+    }
+}
+
 // A normal checkbox list toggles the check on double-click; here double-click opens the row instead.
 class WindowList : ListView
 {
@@ -196,6 +304,7 @@ class MainForm : Form
     readonly NotifyIcon tray = new NotifyIcon();
     readonly WindowList list = new WindowList();
     readonly Label total = new Label();
+    readonly UsageBar usage = new UsageBar();
     readonly Label status = new Label();
     readonly Timer timer = new Timer();
     readonly Dictionary<int, DateTime> firstSeen = new Dictionary<int, DateTime>();
@@ -213,15 +322,56 @@ class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Bind("로블록스 램 제한", "Roblox RAM Limiter", s => { Text = s; tray.Text = s; });
         Font = new Font("Malgun Gothic", 10);
-        ClientSize = new Size(420, 446);
+        BackColor = Theme.Back;
+        ForeColor = Theme.Text;
+        ClientSize = new Size(440, 566);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
 
+        // Top: PC memory, help and language
+        total.SetBounds(16, 13, 264, 22);
+        usage.SetBounds(16, 40, 408, 8);
+        LinkLabel help = MakeLink(284, 13, 56);
+        Bind("도움말", "Help", s => help.Text = s);
+        help.LinkClicked += delegate { MessageBox.Show(this, HelpText(), Text); };
+        LinkLabel language = MakeLink(344, 13, 80);
+        Bind("English", "한국어", s => language.Text = s);
+        language.LinkClicked += delegate { SwitchLanguage(); };
+
+        // Roblox windows
+        Card pick = new Card();
+        pick.SetBounds(16, 302, 408, 202);
+        Label hint = new Label();
+        hint.SetBounds(12, 10, 384, 22);
+        hint.ForeColor = Theme.Muted;
+        Bind("적용할 창을 체크하세요. 더블클릭하면 그 창이 열려요.", "Check windows to change. Double-click to open one.", s => hint.Text = s);
+        pick.Controls.Add(hint);
+        list.SetBounds(8, 38, 392, 156);
+        list.BorderStyle = BorderStyle.None;
+        list.ForeColor = Theme.Text;
+        list.View = View.Details;
+        list.CheckBoxes = true;
+        list.RowOpened += OpenRow;
+        list.FullRowSelect = true;
+        list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+        list.Columns.Add("", 150);
+        Bind("로블록스 창", "Roblox window", s => list.Columns[0].Text = s);
+        list.Columns.Add("", 110);
+        Bind("쓰는 램", "RAM in use", s => list.Columns[1].Text = s);
+        list.Columns.Add("", 110);
+        Bind("제한", "Limit", s => list.Columns[2].Text = s);
+        pick.Controls.Add(list);
+
+        // Settings: RAM limit, then options
+        Card settings = new Card();
+        settings.SetBounds(16, 62, 408, 230);
         Label l1 = new Label();
         Bind("창 1개당 최대 램", "RAM per window", s => l1.Text = s);
-        l1.SetBounds(16, 19, 130, 24);
-        size.SetBounds(150, 16, 80, 26);
+        l1.SetBounds(16, 17, 200, 24);
+        size.SetBounds(284, 14, 76, 26);
+        size.BorderStyle = BorderStyle.FixedSingle;
+        size.TextAlign = HorizontalAlignment.Right;
         size.DecimalPlaces = 1;
         size.Increment = 0.5m;
         size.Minimum = 0.5m;
@@ -230,67 +380,44 @@ class MainForm : Form
         Bind("램 크기", "RAM size", s => size.AccessibleName = s);
         Label l2 = new Label();
         l2.Text = "GB";
-        l2.SetBounds(236, 19, 40, 24);
-
-        Button apply = new Button();
+        l2.SetBounds(364, 17, 32, 24);
+        FlatButton apply = new FlatButton(true);
         Bind("적용", "Apply", s => apply.Text = s);
-        apply.SetBounds(16, 54, 188, 40);
+        apply.SetBounds(16, 54, 184, 38);
         apply.Click += delegate { ApplyAll(); };
-        Button release = new Button();
+        FlatButton release = new FlatButton(false);
         Bind("적용 풀기", "Remove limit", s => release.Text = s);
-        release.SetBounds(216, 54, 188, 40);
+        release.SetBounds(208, 54, 184, 38);
         release.Click += delegate { ReleaseAll(); };
         AcceptButton = apply;
-
+        Label divider = new Label();
+        divider.SetBounds(16, 106, 376, 1);
+        divider.BackColor = Theme.Line;
         auto.Checked = true;
-        auto.SetBounds(16, 104, 390, 26);
-
+        auto.SetBounds(16, 117, 380, 26);
         Bind("컴퓨터 켤 때 자동 실행 (트레이)", "Start with Windows (in tray)", s => startup.Text = s);
-        startup.SetBounds(16, 132, 290, 26);
-
-        LinkLabel help = new LinkLabel();
-        help.SetBounds(310, 134, 94, 24);
-        help.TextAlign = ContentAlignment.TopRight;
-        Bind("도움말", "Help", s => help.Text = s);
-        help.LinkClicked += delegate { MessageBox.Show(this, HelpText(), Text); };
-
+        startup.SetBounds(16, 147, 380, 26);
         Label l3 = new Label();
         Bind("최대 프레임", "Max FPS", s => l3.Text = s);
-        l3.SetBounds(16, 173, 130, 24);
-        fps.SetBounds(150, 169, 80, 26);
+        l3.SetBounds(16, 190, 150, 24);
+        fps.SetBounds(188, 186, 76, 26);
         fps.DropDownStyle = ComboBoxStyle.DropDownList;
+        fps.FlatStyle = FlatStyle.System;
         Bind("최대 프레임 값", "Max FPS value", s => fps.AccessibleName = s);
         fps.Items.AddRange(new object[] { 20, 30, 60, 120, 144, 240 });
-        Button saveFps = new Button();
+        FlatButton saveFps = new FlatButton(false);
         Bind("프레임 저장", "Save FPS", s => saveFps.Text = s);
-        saveFps.SetBounds(244, 166, 160, 32);
+        saveFps.SetBounds(276, 183, 116, 32);
         saveFps.Click += delegate { SaveFps(); };
+        settings.Controls.AddRange(new Control[] { l1, size, l2, apply, release, divider, auto, startup, l3, fps, saveFps });
 
-        list.SetBounds(16, 210, 388, 150);
-        list.View = View.Details;
-        list.CheckBoxes = true;
-        list.RowOpened += OpenRow;
-        list.FullRowSelect = true;
-        list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        list.Columns.Add("", 130);
-        Bind("로블록스 창", "Roblox window", s => list.Columns[0].Text = s);
-        list.Columns.Add("", 110);
-        Bind("쓰는 램", "RAM in use", s => list.Columns[1].Text = s);
-        list.Columns.Add("", 120);
-        Bind("제한", "Limit", s => list.Columns[2].Text = s);
+        // Bottom: what just happened
+        status.SetBounds(16, 514, 408, 44);
+        status.ForeColor = Theme.Muted;
+        Bind("창마다 다르게 하려면 그 창만 체크하고, GB를 바꿔서 적용하세요.",
+            "To give one window its own size, check only that window, change the GB and click Apply.", s => status.Text = s);
 
-        total.SetBounds(16, 370, 388, 24);
-        status.SetBounds(16, 396, 388, 44);
-        Bind("체크한 창에만 적용돼요. 더블클릭하면 그 로블록스 창이 앞으로 나와요.",
-            "Only checked windows are changed. Double-click a row to bring that Roblox window to the front.", s => status.Text = s);
-
-        LinkLabel language = new LinkLabel();
-        language.SetBounds(300, 19, 104, 24);
-        language.TextAlign = ContentAlignment.TopRight;
-        Bind("English", "한국어", s => language.Text = s);
-        language.LinkClicked += delegate { SwitchLanguage(); };
-
-        Controls.AddRange(new Control[] { l1, size, l2, language, apply, release, auto, startup, help, l3, fps, saveFps, list, total, status });
+        Controls.AddRange(new Control[] { settings, pick, total, usage, help, language, status });
         ResumeLayout(false);
 
         timer.Interval = 2000;
@@ -316,6 +443,16 @@ class MainForm : Form
         timer.Start();
     }
 
+    static LinkLabel MakeLink(int x, int y, int width)
+    {
+        LinkLabel link = new LinkLabel();
+        link.SetBounds(x, y, width, 22);
+        link.TextAlign = ContentAlignment.TopRight;
+        link.LinkBehavior = LinkBehavior.HoverUnderline;
+        link.LinkColor = link.ActiveLinkColor = Theme.Accent;
+        return link;
+    }
+
     void Bind(string korean, string english, Action<string> set)
     {
         Action update = delegate { set(L.T(korean, english)); };
@@ -331,7 +468,9 @@ class MainForm : Form
     static string HelpText()
     {
         return L.T(
-            "렉을 줄이려면\n"
+            "창마다 다르게 걸기\n"
+            + "• 바꿀 창만 체크하고, GB를 정한 뒤 '적용'을 누르세요. 다른 창은 그대로예요.\n\n"
+            + "렉을 줄이려면\n"
             + "• 로블록스를 1개만 켜거나 램이 넉넉하면 제한하지 마세요.\n"
             + "• 직접 플레이하는 창은 체크를 끄세요. 꼭 걸어야 하면 3GB 이상으로 하세요.\n"
             + "• 플레이 도중에 걸었다 풀었다 하지 마세요.\n\n"
@@ -341,7 +480,9 @@ class MainForm : Form
             + "적용을 푼 뒤 렉이 걸려요\n"
             + "• 메모리를 다시 불러오는 동안 끊길 수 있어요. 로블록스를 껐다 켜면 제일 빨리 없어져요.\n"
             + "• 자동 적용 글자 옆에 GB가 보이면 새로 켠 창은 1분 뒤 다시 제한돼요. 원하지 않으면 체크를 끄세요.",
-            "To avoid stutter\n"
+            "Set a different size for each window\n"
+            + "• Check only the window to change, set the GB and click Apply. Other windows stay as they are.\n\n"
+            + "To avoid stutter\n"
             + "• Skip the limit if you run one Roblox window or have plenty of free RAM.\n"
             + "• Uncheck the window you are playing in. If you must limit it, use 3 GB or more.\n"
             + "• Do not apply and remove the limit while you play.\n\n"
@@ -572,7 +713,9 @@ class MainForm : Form
         }
 
         Native.MemoryStatus m = new Native.MemoryStatus();
-        if (Native.GlobalMemoryStatusEx(m))
+        bool known = Native.GlobalMemoryStatusEx(m);
+        if (known) usage.Percent = (int)m.Load;
+        if (known)
             total.Text = L.T("PC 전체 램: ", "Total PC RAM: ") + ((m.TotalPhys - m.AvailPhys) / GB).ToString("0.0") + " / "
                 + (m.TotalPhys / GB).ToString("0.0") + " GB (" + m.Load + "%)";
     }

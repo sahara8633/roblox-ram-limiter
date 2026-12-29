@@ -27,6 +27,8 @@ It runs on 64-bit Windows 10 and 11. The app is not code-signed, so Windows may 
 2. Set **RAM per window** and click **Apply**.
 3. To limit new windows automatically, minimize the app and leave it running. Clicking `X` closes it.
 
+To give one window its own size, check only that window, set the GB and click **Apply**. Other windows stay as they are.
+
 New windows get the size you last applied with every window checked. Limits already in place stay until that Roblox window closes, even if you close the app.
 
 ## Good to know
