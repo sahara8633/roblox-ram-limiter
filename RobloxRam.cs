@@ -246,7 +246,13 @@ class MainForm : Form
         auto.SetBounds(16, 104, 390, 26);
 
         Bind("컴퓨터 켤 때 자동 실행 (트레이)", "Start with Windows (in tray)", s => startup.Text = s);
-        startup.SetBounds(16, 132, 390, 26);
+        startup.SetBounds(16, 132, 290, 26);
+
+        LinkLabel help = new LinkLabel();
+        help.SetBounds(310, 134, 94, 24);
+        help.TextAlign = ContentAlignment.TopRight;
+        Bind("도움말", "Help", s => help.Text = s);
+        help.LinkClicked += delegate { MessageBox.Show(this, HelpText(), Text); };
 
         Label l3 = new Label();
         Bind("최대 프레임", "Max FPS", s => l3.Text = s);
@@ -284,7 +290,7 @@ class MainForm : Form
         Bind("English", "한국어", s => language.Text = s);
         language.LinkClicked += delegate { SwitchLanguage(); };
 
-        Controls.AddRange(new Control[] { l1, size, l2, language, apply, release, auto, startup, l3, fps, saveFps, list, total, status });
+        Controls.AddRange(new Control[] { l1, size, l2, language, apply, release, auto, startup, help, l3, fps, saveFps, list, total, status });
         ResumeLayout(false);
 
         timer.Interval = 2000;
@@ -320,6 +326,31 @@ class MainForm : Form
     void Bind(string korean, string english, ToolStripItem item)
     {
         Bind(korean, english, s => item.Text = s);
+    }
+
+    static string HelpText()
+    {
+        return L.T(
+            "렉을 줄이려면\n"
+            + "• 로블록스를 1개만 켜거나 램이 넉넉하면 제한하지 마세요.\n"
+            + "• 직접 플레이하는 창은 체크를 끄세요. 꼭 걸어야 하면 3GB 이상으로 하세요.\n"
+            + "• 플레이 도중에 걸었다 풀었다 하지 마세요.\n\n"
+            + "적용을 풀었는데 램이 그대로예요\n"
+            + "• '제한' 칸이 '없음'이면 풀린 거예요.\n"
+            + "• 밀려났던 메모리는 게임이 다시 쓸 때 조금씩 돌아와요. 원래 크기까지 안 올라갈 수도 있어요.\n\n"
+            + "적용을 푼 뒤 렉이 걸려요\n"
+            + "• 메모리를 다시 불러오는 동안 끊길 수 있어요. 로블록스를 껐다 켜면 제일 빨리 없어져요.\n"
+            + "• 자동 적용 글자 옆에 GB가 보이면 새로 켠 창은 1분 뒤 다시 제한돼요. 원하지 않으면 체크를 끄세요.",
+            "To avoid stutter\n"
+            + "• Skip the limit if you run one Roblox window or have plenty of free RAM.\n"
+            + "• Uncheck the window you are playing in. If you must limit it, use 3 GB or more.\n"
+            + "• Do not apply and remove the limit while you play.\n\n"
+            + "RAM stays low after I remove the limit\n"
+            + "• The limit is gone if the Limit column says None.\n"
+            + "• Memory comes back bit by bit as the game uses it again. It may not return to its old size.\n\n"
+            + "The game stutters after I remove the limit\n"
+            + "• It can stutter while memory is loaded back. Restarting Roblox is the fastest fix.\n"
+            + "• If a GB size shows next to the auto-apply checkbox, new windows are limited after 1 minute. Uncheck it to stop that.");
     }
 
     void SwitchLanguage()
@@ -488,7 +519,7 @@ class MainForm : Form
         else if (picked == 0)
             status.Text = L.T("체크한 창이 없어요. 목록에서 창을 체크하세요.", "No windows are checked. Check one in the list.");
         else if (ok == picked)
-            status.Text = L.T("창 " + ok + "개: ", "Windows: " + ok + ". ") + (on ? size.Value.ToString("0.0") + L.T("GB 제한을 걸었어요.", "GB limit applied.") : L.T("제한을 풀었어요.", "Limit removed."));
+            status.Text = L.T("창 " + ok + "개: ", "Windows: " + ok + ". ") + (on ? size.Value.ToString("0.0") + L.T("GB 제한을 걸었어요.", "GB limit applied.") : L.T("제한을 풀었어요. 램은 천천히 다시 올라가고, 그동안 끊길 수 있어요.", "Limit removed. RAM use climbs back slowly and may stutter meanwhile."));
         else
             status.Text = L.T("창 " + picked + "개 중 " + ok + "개만 성공했어요. ", "Only " + ok + " of " + picked + " windows succeeded. ") + Describe(lastError);
         RefreshView();

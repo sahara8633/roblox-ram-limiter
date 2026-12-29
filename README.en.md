@@ -36,6 +36,12 @@ New windows get the size you last applied with every window checked. Limits alre
 - This app does not open multiple Roblox windows for you.
 - This is an unofficial app, not affiliated with Roblox Corporation. Roblox does not support this method, so there is no guarantee against account penalties. Use it at your own risk.
 
+## Stutter, or RAM that stays low
+
+- **RAM stays low after you remove the limit**: the limit is gone if the **Limit** column says "None". Memory comes back bit by bit as the game uses it again, and it may not return to its old size.
+- **The game stutters after you remove the limit**: it can stutter while memory is loaded back. Restarting Roblox is the fastest fix.
+- **To avoid stutter**: skip the limit if you run one Roblox window or have plenty of free RAM. Uncheck the window you are playing in, or use 3 GB or more if you must limit it. Do not apply and remove the limit while you play.
+
 ## What it changes
 
 - The maximum working set of Roblox processes, through the Windows function `SetProcessWorkingSetSizeEx`
