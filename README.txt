@@ -8,3 +8,17 @@
 - 프레임 저장은 로블록스를 모두 끈 뒤에 하세요. 20과 30은 무시될 수 있어요.
 - Roblox Corporation과 관계없는 비공식 프로그램이에요. 제재 위험이 없다고
   보장할 수 없으며, 사용에 따른 책임은 본인에게 있어요.
+
+----------------------------------------
+
+Roblox RAM Limiter
+
+1. Run RobloxRamLimiter.exe. (No install, 64-bit Windows 10/11)
+2. Set "RAM per window" and click "Apply". Only checked Roblox windows change.
+3. To limit new windows automatically, minimize the app and leave it running.
+   Clicking X closes it.
+
+- If the game stutters or crashes, raise the RAM value.
+- Close all Roblox windows before saving FPS. 20 and 30 may be ignored.
+- Unofficial app, not affiliated with Roblox Corporation. There is no guarantee
+  against account penalties. Use it at your own risk.

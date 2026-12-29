@@ -93,18 +93,32 @@ static class FrameCap
     public static int Read(string path)
     {
         Match m = Cap.Match(File.ReadAllText(path));
-        if (!m.Success) throw new InvalidDataException("프레임 항목이 없어요");
+        if (!m.Success) throw new InvalidDataException(L.T("프레임 항목이 없어요", "the frame rate setting is missing"));
         return int.Parse(m.Groups[2].Value);
     }
 
     public static void Write(string path, int fps)
     {
         string text = File.ReadAllText(path);
-        if (!Cap.IsMatch(text)) throw new InvalidDataException("프레임 항목이 없어요");
+        if (!Cap.IsMatch(text)) throw new InvalidDataException(L.T("프레임 항목이 없어요", "the frame rate setting is missing"));
         string backup = path + ".bak";
         if (!File.Exists(backup)) File.Copy(path, backup);
         File.WriteAllText(path, Cap.Replace(text, "${1}" + fps + "${3}", 1), new UTF8Encoding(false));
     }
+}
+
+// Interface language: follows Windows until the user picks one.
+static class L
+{
+    public static bool English;
+
+    public static void Load()
+    {
+        int korean = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? 0 : 1;
+        English = Settings.Get("English", korean) != 0;
+    }
+
+    public static string T(string korean, string english) { return English ? english : korean; }
 }
 
 // Remembers the last choices and the "start with Windows" entry for the current user.
@@ -188,6 +202,7 @@ class MainForm : Form
     readonly HashSet<int> autoDone = new HashSet<int>(); // windows auto-apply must leave alone
     long activeLimit; // size for newly opened windows, 0 = auto-apply off
 
+    readonly List<Action> texts = new List<Action>(); // re-run when the language changes
     bool startHidden;
     public static readonly int ShowMessage = Native.RegisterWindowMessage("RobloxRam.Show");
 
@@ -196,15 +211,15 @@ class MainForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "로블록스 램 제한";
-        Font = new Font("맑은 고딕", 10);
+        Bind("로블록스 램 제한", "Roblox RAM Limiter", s => { Text = s; tray.Text = s; });
+        Font = new Font("Malgun Gothic", 10);
         ClientSize = new Size(420, 446);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
 
         Label l1 = new Label();
-        l1.Text = "창 1개당 최대 램";
+        Bind("창 1개당 최대 램", "RAM per window", s => l1.Text = s);
         l1.SetBounds(16, 19, 130, 24);
         size.SetBounds(150, 16, 80, 26);
         size.DecimalPlaces = 1;
@@ -212,37 +227,36 @@ class MainForm : Form
         size.Minimum = 0.5m;
         size.Maximum = 16m;
         size.Value = 1m;
-        size.AccessibleName = "램 크기";
+        Bind("램 크기", "RAM size", s => size.AccessibleName = s);
         Label l2 = new Label();
         l2.Text = "GB";
         l2.SetBounds(236, 19, 40, 24);
 
         Button apply = new Button();
-        apply.Text = "적용";
+        Bind("적용", "Apply", s => apply.Text = s);
         apply.SetBounds(16, 54, 188, 40);
         apply.Click += delegate { ApplyAll(); };
         Button release = new Button();
-        release.Text = "적용 풀기";
+        Bind("적용 풀기", "Remove limit", s => release.Text = s);
         release.SetBounds(216, 54, 188, 40);
         release.Click += delegate { ReleaseAll(); };
         AcceptButton = apply;
 
-        auto.Text = "새로 켠 로블록스에도 자동 적용 (켜고 1분 뒤)";
         auto.Checked = true;
         auto.SetBounds(16, 104, 390, 26);
 
-        startup.Text = "컴퓨터 켤 때 자동 실행 (트레이)";
+        Bind("컴퓨터 켤 때 자동 실행 (트레이)", "Start with Windows (in tray)", s => startup.Text = s);
         startup.SetBounds(16, 132, 390, 26);
 
         Label l3 = new Label();
-        l3.Text = "최대 프레임";
+        Bind("최대 프레임", "Max FPS", s => l3.Text = s);
         l3.SetBounds(16, 173, 130, 24);
         fps.SetBounds(150, 169, 80, 26);
         fps.DropDownStyle = ComboBoxStyle.DropDownList;
-        fps.AccessibleName = "최대 프레임 값";
+        Bind("최대 프레임 값", "Max FPS value", s => fps.AccessibleName = s);
         fps.Items.AddRange(new object[] { 20, 30, 60, 120, 144, 240 });
         Button saveFps = new Button();
-        saveFps.Text = "프레임 저장";
+        Bind("프레임 저장", "Save FPS", s => saveFps.Text = s);
         saveFps.SetBounds(244, 166, 160, 32);
         saveFps.Click += delegate { SaveFps(); };
 
@@ -252,28 +266,37 @@ class MainForm : Form
         list.RowOpened += OpenRow;
         list.FullRowSelect = true;
         list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        list.Columns.Add("로블록스 창", 130);
-        list.Columns.Add("쓰는 램", 110);
-        list.Columns.Add("제한", 120);
+        list.Columns.Add("", 130);
+        Bind("로블록스 창", "Roblox window", s => list.Columns[0].Text = s);
+        list.Columns.Add("", 110);
+        Bind("쓰는 램", "RAM in use", s => list.Columns[1].Text = s);
+        list.Columns.Add("", 120);
+        Bind("제한", "Limit", s => list.Columns[2].Text = s);
 
         total.SetBounds(16, 370, 388, 24);
         status.SetBounds(16, 396, 388, 44);
-        status.Text = "체크한 창에만 적용돼요. 더블클릭하면 그 로블록스 창이 앞으로 나와요.";
+        Bind("체크한 창에만 적용돼요. 더블클릭하면 그 로블록스 창이 앞으로 나와요.",
+            "Only checked windows are changed. Double-click a row to bring that Roblox window to the front.", s => status.Text = s);
 
-        Controls.AddRange(new Control[] { l1, size, l2, apply, release, auto, startup, l3, fps, saveFps, list, total, status });
+        LinkLabel language = new LinkLabel();
+        language.SetBounds(300, 19, 104, 24);
+        language.TextAlign = ContentAlignment.TopRight;
+        Bind("English", "한국어", s => language.Text = s);
+        language.LinkClicked += delegate { SwitchLanguage(); };
+
+        Controls.AddRange(new Control[] { l1, size, l2, language, apply, release, auto, startup, l3, fps, saveFps, list, total, status });
         ResumeLayout(false);
 
         timer.Interval = 2000;
         timer.Tick += delegate { RefreshView(); };
 
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("열기", null, delegate { ShowWindow(); });
-        menu.Items.Add("적용", null, delegate { ApplyAll(); });
-        menu.Items.Add("적용 풀기", null, delegate { ReleaseAll(); });
-        menu.Items.Add("종료", null, delegate { Close(); });
+        Bind("열기", "Open", menu.Items.Add("", null, delegate { ShowWindow(); }));
+        Bind("적용", "Apply", menu.Items.Add("", null, delegate { ApplyAll(); }));
+        Bind("적용 풀기", "Remove limit", menu.Items.Add("", null, delegate { ReleaseAll(); }));
+        Bind("종료", "Exit", menu.Items.Add("", null, delegate { Close(); }));
         using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico")) Icon = new Icon(s);
         tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize);
-        tray.Text = Text;
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += delegate { ShowWindow(); };
         tray.Visible = true;
@@ -287,6 +310,27 @@ class MainForm : Form
         timer.Start();
     }
 
+    void Bind(string korean, string english, Action<string> set)
+    {
+        Action update = delegate { set(L.T(korean, english)); };
+        texts.Add(update);
+        update();
+    }
+
+    void Bind(string korean, string english, ToolStripItem item)
+    {
+        Bind(korean, english, s => item.Text = s);
+    }
+
+    void SwitchLanguage()
+    {
+        L.English = !L.English;
+        Settings.Set("English", L.English ? 1 : 0);
+        foreach (Action update in texts) update();
+        UpdateAutoText();
+        RefreshView();
+    }
+
     void LoadSettings()
     {
         decimal mb = Settings.Get("LimitMB", 1024);
@@ -297,7 +341,7 @@ class MainForm : Form
         {
             activeLimit = (long)((double)size.Value * GB);
             if (auto.Checked)
-                status.Text = size.Value.ToString("0.0") + "GB 자동 적용 중이에요. 켜진 창에는 1분 뒤 걸려요. 바로 걸려면 '적용'을 누르세요.";
+                status.Text = size.Value.ToString("0.0") + L.T("GB 자동 적용 중이에요. 켜진 창에는 1분 뒤 걸려요. 바로 걸려면 '적용'을 누르세요.", "GB auto-apply is on. Open windows get it in 1 minute. To limit them now, click Apply.");
         }
         UpdateAutoText();
         auto.CheckedChanged += delegate { Settings.Set("Auto", auto.Checked ? 1 : 0); };
@@ -306,9 +350,9 @@ class MainForm : Form
             try
             {
                 Settings.StartsWithWindows = startup.Checked;
-                status.Text = startup.Checked ? "컴퓨터를 켜면 트레이에서 자동으로 실행돼요." : "자동 실행을 껐어요.";
+                status.Text = startup.Checked ? L.T("컴퓨터를 켜면 트레이에서 자동으로 실행돼요.", "The app will start in the tray with Windows.") : L.T("자동 실행을 껐어요.", "The app will no longer start with Windows.");
             }
-            catch (Exception e) { status.Text = "자동 실행을 바꾸지 못했어요: " + e.Message; }
+            catch (Exception e) { status.Text = L.T("자동 실행을 바꾸지 못했어요: ", "Could not change the startup setting: ") + e.Message; }
         };
     }
 
@@ -355,7 +399,7 @@ class MainForm : Form
 
     static string Describe(int error)
     {
-        return error == 5 ? "접근이 거부됐어요" : "오류 코드 " + error;
+        return error == 5 ? L.T("접근이 거부됐어요", "Access was denied.") : L.T("오류 코드 ", "Error code ") + error;
     }
 
     void LoadFps()
@@ -369,7 +413,7 @@ class MainForm : Form
         catch (Exception e)
         {
             fps.SelectedItem = 60;
-            status.Text = "프레임 설정을 읽지 못했어요: " + e.Message;
+            status.Text = L.T("프레임 설정을 읽지 못했어요: ", "Could not read the FPS setting: ") + e.Message;
         }
     }
 
@@ -377,24 +421,24 @@ class MainForm : Form
     {
         if (FindWindows().Count > 0)
         {
-            status.Text = "로블록스를 모두 끈 뒤 프레임을 저장하세요. (켜져 있으면 덮어써질 수 있어요)";
+            status.Text = L.T("로블록스를 모두 끈 뒤 프레임을 저장하세요. (켜져 있으면 덮어써질 수 있어요)", "Close all Roblox windows before saving FPS, or Roblox may overwrite it.");
             return;
         }
         try
         {
             FrameCap.Write(FrameCap.DefaultPath(), (int)fps.SelectedItem);
-            status.Text = "최대 " + fps.SelectedItem + "프레임으로 저장했어요. 로블록스를 켜면 적용돼요.";
+            status.Text = L.T("최대 ", "Saved: max ") + fps.SelectedItem + L.T("프레임으로 저장했어요. 로블록스를 켜면 적용돼요.", " FPS. It takes effect the next time Roblox starts.");
         }
         catch (Exception e)
         {
-            status.Text = "프레임을 저장하지 못했어요: " + e.Message;
+            status.Text = L.T("프레임을 저장하지 못했어요: ", "Could not save FPS: ") + e.Message;
         }
     }
 
     void UpdateAutoText()
     {
-        auto.Text = "새로 켠 로블록스에도 자동 적용 ("
-            + (activeLimit > 0 ? (activeLimit / GB).ToString("0.0") + "GB, " : "") + "켜고 1분 뒤)";
+        auto.Text = L.T("새로 켠 로블록스에도 자동 적용 (", "Also limit new Roblox windows (")
+            + (activeLimit > 0 ? (activeLimit / GB).ToString("0.0") + "GB, " : "") + L.T("켜고 1분 뒤)", "after 1 min)");
     }
 
     void OpenRow(ListViewItem item)
@@ -439,14 +483,14 @@ class MainForm : Form
 
         if (all == 0)
             status.Text = on && auto.Checked
-                ? "켜진 로블록스가 없어요. 켜면 1분 뒤 자동으로 걸게요."
-                : "켜진 로블록스가 없어요.";
+                ? L.T("켜진 로블록스가 없어요. 켜면 1분 뒤 자동으로 걸게요.", "No Roblox windows are open. New ones will be limited after 1 minute.")
+                : L.T("켜진 로블록스가 없어요.", "No Roblox windows are open.");
         else if (picked == 0)
-            status.Text = "체크한 창이 없어요. 목록에서 창을 체크하세요.";
+            status.Text = L.T("체크한 창이 없어요. 목록에서 창을 체크하세요.", "No windows are checked. Check one in the list.");
         else if (ok == picked)
-            status.Text = "창 " + ok + "개: " + (on ? size.Value.ToString("0.0") + "GB 제한을 걸었어요." : "제한을 풀었어요.");
+            status.Text = L.T("창 " + ok + "개: ", "Windows: " + ok + ". ") + (on ? size.Value.ToString("0.0") + L.T("GB 제한을 걸었어요.", "GB limit applied.") : L.T("제한을 풀었어요.", "Limit removed."));
         else
-            status.Text = "창 " + picked + "개 중 " + ok + "개만 성공했어요. " + Describe(lastError);
+            status.Text = L.T("창 " + picked + "개 중 " + ok + "개만 성공했어요. ", "Only " + ok + " of " + picked + " windows succeeded. ") + Describe(lastError);
         RefreshView();
     }
 
@@ -486,19 +530,19 @@ class MainForm : Form
                 if (limit <= 0) // keep a size that was already set by hand
                 {
                     int e = Native.SetLimit(pid, activeLimit, true);
-                    status.Text = e == 0 ? "새로 켠 창에 제한을 걸었어요." : "새로 켠 창에 걸지 못했어요. " + Describe(e);
+                    status.Text = e == 0 ? L.T("새로 켠 창에 제한을 걸었어요.", "Limited a newly opened window.") : L.T("새로 켠 창에 걸지 못했어요. ", "Could not limit a new window. ") + Describe(e);
                     limit = Native.GetLimit(pid);
                 }
             }
 
-            SetCell(r, 0, (r + 1) + "번 (" + pid + ")");
+            SetCell(r, 0, L.T((r + 1) + "번 (", "#" + (r + 1) + " (") + pid + ")");
             SetCell(r, 1, (windows[pid] / GB).ToString("0.00") + " GB");
-            SetCell(r, 2, limit < 0 ? "확인 불가" : limit == 0 ? "없음" : (limit / GB).ToString("0.0") + " GB");
+            SetCell(r, 2, limit < 0 ? L.T("확인 불가", "Unknown") : limit == 0 ? L.T("없음", "None") : (limit / GB).ToString("0.0") + " GB");
         }
 
         Native.MemoryStatus m = new Native.MemoryStatus();
         if (Native.GlobalMemoryStatusEx(m))
-            total.Text = "PC 전체 램: " + ((m.TotalPhys - m.AvailPhys) / GB).ToString("0.0") + " / "
+            total.Text = L.T("PC 전체 램: ", "Total PC RAM: ") + ((m.TotalPhys - m.AvailPhys) / GB).ToString("0.0") + " / "
                 + (m.TotalPhys / GB).ToString("0.0") + " GB (" + m.Load + "%)";
     }
 
@@ -512,6 +556,7 @@ class MainForm : Form
     static void Main(string[] args)
     {
         Native.SetProcessDPIAware();
+        L.Load();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool hidden = Array.IndexOf(args, "--tray") >= 0;

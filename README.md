@@ -2,7 +2,7 @@
 
 로블록스 창마다 실제로 쓰는 램을 원하는 크기로 제한하는 작은 윈도우 프로그램이에요. 로블록스를 여러 개 켜둘 때 램이 꽉 차는 걸 줄여줘요.
 
-*A small Windows app that caps the physical RAM each Roblox window uses. The interface is in Korean.*
+**한국어** | [English](README.en.md)
 
 ## 다운로드
 
@@ -19,6 +19,7 @@
 - 목록을 더블클릭하면 그 로블록스 창 열기
 - 최대 프레임 저장 (로블록스를 모두 끈 상태에서)
 - 트레이로 숨기기, 컴퓨터 켤 때 자동 실행
+- 한국어 / 영어 (윈도우 언어를 따르고, 창 오른쪽 위에서 바꿀 수 있어요)
 
 ## 쓰는 법
 
