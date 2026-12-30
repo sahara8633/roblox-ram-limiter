@@ -541,12 +541,6 @@ class MainForm : Form
         base.SetVisibleCore(value && !startHidden);
     }
 
-    protected override void OnResize(EventArgs e)
-    {
-        base.OnResize(e);
-        if (WindowState == FormWindowState.Minimized) Hide();
-    }
-
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == ShowMessage) ShowWindow();

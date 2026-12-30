@@ -18,7 +18,7 @@ It runs on 64-bit Windows 10 and 11. The app is not code-signed, so Windows may 
 - Limit newly opened Roblox windows automatically after 1 minute
 - Double-click a row to bring that Roblox window to the front
 - Save a maximum frame rate (while all Roblox windows are closed)
-- Hide in the tray and start with Windows
+- Start in the tray with Windows
 - Korean and English (follows your Windows language; switch at the top right of the window)
 
 ## How to use
